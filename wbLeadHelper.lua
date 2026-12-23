@@ -223,10 +223,24 @@ function wbLeadHelper.LOADING_END()
 end
 
 function wbLeadHelper.canSendAnnouncement()
-	return wbLeadHelper.inWarBand()
-		and GameData and GameData.Player
-		and GameData.Player.isGroupLeader == true
-		and GameData.Player.isWarbandAssistant ~= true
+	local player = GameData and GameData.Player
+	if not wbLeadHelper.inWarBand() or not player or player.isWarbandAssistant then return false end
+
+	-- A group leader can be different from the warband leader.
+	if PartyUtils and type(PartyUtils.GetWarbandLeader) == "function" then
+		local ok, leader = pcall(PartyUtils.GetWarbandLeader)
+		local name = ok and type(leader) == "table" and (leader.name or leader.leaderName)
+		if name and player.name and tostring(name) ~= "" then
+			return tostring(name):gsub("%^.*$", ""):lower() == tostring(player.name):gsub("%^.*$", ""):lower()
+		end
+	end
+	return player.isGroupLeader == true
+end
+
+local function announcementRoute(mouseButton, item)
+	if mouseButton ~= "lmb" or subMenuActive or not item or not item.isAnnouncement then return nil end
+	if wbLeadHelper.canSendAnnouncement() then return "announce" end
+	if wbLeadHelper.inWarBand() then return "/wb " end
 end
 
 function wbLeadHelper.buildAnnouncementCommand(message)
@@ -610,7 +624,8 @@ function wbLeadHelper.getButtonActionPreview(mouseButton, messageId, includeChan
 	local item, message = wbLeadHelper.getSelectedMessageData(messageId)
 
 	if not message or message == "" then return nil end
-	if not subMenuActive and item and item.isAnnouncement and wbLeadHelper.canSendAnnouncement() then
+	local route = announcementRoute(mouseButton, item)
+	if route == "announce" then
 		return wbLeadHelper.buildAnnouncementCommand(message)
 	end
 
@@ -618,7 +633,7 @@ function wbLeadHelper.getButtonActionPreview(mouseButton, messageId, includeChan
 	if (lfmMenuActive and mouseButton == "lmb") then
 		chat = "/5 "
 	else
-		chat = wbLeadHelper.setChatChannel(mouseButton, message);
+		chat = route or wbLeadHelper.setChatChannel(mouseButton, message);
 	end
 	message = wbLeadHelper.stripChatPrefix(message)
 	message = wbLeadHelper.replaceGroupLeaderTag(message)
@@ -728,8 +743,8 @@ function wbLeadHelper.toChat(mouseButton)
 
 	local mouseoverMessageId = wbLeadHelper.getHoveredMessageId()
 	local item, message, color = wbLeadHelper.getSelectedMessageData(mouseoverMessageId)
-	-- Without leadership, continue exactly as if Announcement were unticked.
-	if not subMenuActive and item and item.isAnnouncement and wbLeadHelper.canSendAnnouncement() then
+	local route = announcementRoute(mouseButton, item)
+	if route == "announce" then
 		wbLeadHelper.sendAnnouncement(message, true)
 		return
 	end
@@ -739,7 +754,7 @@ function wbLeadHelper.toChat(mouseButton)
 	if (lfmMenuActive and mouseButton == "lmb") then
 		chat = "/5 ";
 	else
-		chat = wbLeadHelper.setChatChannel(mouseButton, message);
+		chat = route or wbLeadHelper.setChatChannel(mouseButton, message);
 	end
 	message = wbLeadHelper.stripChatPrefix(message)
 	message = wbLeadHelper.replaceGroupLeaderTag(message)
